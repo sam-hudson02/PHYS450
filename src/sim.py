@@ -4,12 +4,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 from alive_progress import alive_bar
 
+import utils
 from ham import DisorderType, Hamiltonian
+from solvers import Solver
 
 
 class Simulation:
     def __init__(self, ham: Hamiltonian):
         self.ham = ham
+        self.solver = Solver(ham)
 
     def _plot_band_structure(
         self, energies, qx_vals, hitrate: int = 10, band_index: list[int] = []
@@ -50,12 +53,12 @@ class Simulation:
         ax.set_ylim(-2, 2)
         ax.grid(False)
         plt.tight_layout()
-        folder_path = f"./plots/{self.ham.file_path}/band_structure"
+        folder_path = f"./plots/{utils.file_path(self.ham)}/band_structure"
         os.makedirs(folder_path, exist_ok=True)
         print(
-            f"Saving figure as {folder_path}/band_structure_Bx{self.ham.mag[0]:.2f}_{self.ham.disorder_text}.png"
+            f"Saving figure as {folder_path}/band_structure_Bx{self.ham.mag[0]:.2f}_{utils.disorder_text(self.ham)}.png"
         )
-        file_path = f"{folder_path}/band_structure_Bx{self.ham.mag[0]:.2f}_{self.ham.disorder_text}.png"
+        file_path = f"{folder_path}/band_structure_Bx{self.ham.mag[0]:.2f}_{utils.disorder_text(self.ham)}.png"
         plt.savefig(file_path, dpi=300)
         plt.show()
 
@@ -107,7 +110,7 @@ class Simulation:
         )
         ax.grid(False)
         plt.tight_layout()
-        folder_path = f"./plots/{self.ham.file_path}/eg_disorder"
+        folder_path = f"./plots/{utils.file_path(self.ham)}/eg_disorder"
         os.makedirs(folder_path, exist_ok=True)
         file_path = f"{folder_path}/EG_RMG_{self.ham.mag[0]}.png"
         print(f"Saving figure as {file_path}")
@@ -185,10 +188,10 @@ class Simulation:
         plt.title(f"Density of States\nBx={self.ham.mag[0]:.2f} T")
         plt.xlim(-max_e, max_e)
         plt.grid(False)
-        file_path = f"./plots/{self.ham.file_path}/dos"
+        file_path = f"./plots/{utils.file_path(self.ham)}/dos"
         os.makedirs(file_path, exist_ok=True)
         file_name = (
-            f"{file_path}/dos_Bx{self.ham.mag[0]:.2f}_{self.ham.disorder_text}.png"
+            f"{file_path}/dos_Bx{self.ham.mag[0]:.2f}_{utils.disorder_text(self.ham)}.png"
         )
         plt.savefig(file_name, dpi=300)
 
@@ -244,12 +247,12 @@ class Simulation:
                     disorder_type=DisorderType.ONSITE,
                     disorder_strength=disorder_strength,
                 )
-                egs_onsite.append(self.ham.egap())
+                egs_onsite.append(self.solver.egap())
                 self.ham.update_disorder(
                     disorder_type=DisorderType.HOPPING,
                     disorder_strength=disorder_strength,
                 )
-                egs_hopping.append(self.ham.egap())
+                egs_hopping.append(self.solver.egap())
 
             mean_onsite = float(np.mean(egs_onsite))
             err_onsite = float(np.std(egs_onsite)) / np.sqrt(samples)
@@ -267,7 +270,7 @@ class Simulation:
         self._plot_eg(eg_onsite_list, eg_hopping_list, max_disorder_strength)
 
     def psi_edge(self):
-        zero_states = self.ham.zero_energy_states()[0]
+        zero_states = self.solver.zero_energy_states()[0]
         for i, psi in enumerate(zero_states):
             self._plot_psi(psi, i)
 
@@ -282,7 +285,7 @@ class Simulation:
                 disorder_strength = (max_disorder_strength / samples) * i
                 for _ in range(passes):
                     self.ham.update_disorder(disorder_strength=disorder_strength)
-                    evals = self.ham.evals()
+                    evals = self.solver.evals()
                     group.extend(evals)
                     bar()
                 collected_evals.append(group)
@@ -324,7 +327,7 @@ class Simulation:
         plt.title(f"Probability Densities\nMagnetic Field: Bx={self.ham.mag[0]:.2f} T")
         plt.xticks(ticks=np.arange(0, j_max, 20))
         plt.legend()
-        file_path = f"./plots/{self.ham.file_path}/prob_dist"
+        file_path = f"./plots/{utils.file_path(self.ham)}/prob_dist"
         os.makedirs(file_path, exist_ok=True)
         plt.savefig(f"{file_path}/prob_dist_Bx{self.ham.mag[0]:.2f}.png")
 
@@ -364,7 +367,7 @@ class Simulation:
                     for qx in qxs:
                         q = np.array([qx, 0])
                         self.ham.update_q(q)
-                        evals = self.ham.evals()
+                        evals = self.solver.evals()
                         dos_values[i] += self.dos_at_e(e_actual, evals)
                     bar()
         dos_values /= r 
@@ -378,7 +381,7 @@ class Simulation:
                 self.ham.update_q(q)
                 for _ in range(r):
                     self.ham.update_disorder()
-                    evals = self.ham.evals()
+                    evals = self.solver.evals()
                     for i, e in enumerate(es):
                         e_actual = e * self.ham.hop[1]
                         dos_values[i] += self.dos_at_e(e_actual, evals)
@@ -391,18 +394,19 @@ class Simulation:
     def prob_edge(self, ham: Hamiltonian, num_pairs: int = 2, start: int = 0):
         qx = 0 * self.ham.qc
         ham.update_q(np.array([qx, 0]))
-        zero_states = ham.zero_energy_states(num_pairs, start)
+        zero_states = Solver(ham).zero_energy_states(num_pairs, start)
         self.plot_multi_prob_dist(zero_states)
 
     def trig_warp(self, ham: Hamiltonian, band_index: int | None = None):
         qxs = np.linspace(-1.5 * self.ham.qc, 1.5 * self.ham.qc, 500)
         qys = np.linspace(-1.5 * self.ham.qc, 1.5 * self.ham.qc, 500)
         energies = np.zeros((len(qxs), len(qys), 2 * self.ham.n))
+        solver = Solver(ham)
         for i, qx in enumerate(qxs):
             for j, qy in enumerate(qys):
                 q = np.array([qx, qy])
                 ham.update_q(q)
-                evals = ham.evals()
+                evals = solver.evals()
                 energies[i, j, :] = evals
         print(ham._matrix)
         # plot contour of energies with energy as color
@@ -460,6 +464,6 @@ class Simulation:
         plt.ylabel(r"$q_y / q_c$")
         plt.title(f"Bx={self.ham.mag[0]} T")
         plt.grid(False)
-        file_path = f"./plots/{self.ham.file_path}/trig_warp"
+        file_path = f"./plots/{utils.file_path(self.ham)}/trig_warp"
         os.makedirs(file_path, exist_ok=True)
         plt.savefig(f"{file_path}/trig_warp_Bx{self.ham.mag[0]}.png", dpi=300)

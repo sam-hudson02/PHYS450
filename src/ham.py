@@ -2,8 +2,9 @@ from enum import Enum
 
 import numpy as np
 from scipy.constants import e as eC
-from scipy.constants import h
 from scipy.constants import hbar as hbar_SI
+
+from utils import HBAR_EV, LATTICE_CONSTANT, fermi_v
 
 
 class DisorderType(Enum):
@@ -39,47 +40,17 @@ class Hamiltonian:
         self.onsite_energy = onsite
         self.disorder_type = disorder_type
         self.disorder_strength = disorder_strength
-        self.hbar_ev = hbar_SI / eC
+        self.hbar_ev = HBAR_EV
         self.onsite_disorder_array = None
         self.hopping_disorder_array = None
-        self.a = 0.246e-9  # lattice constant in meters
-        self.v = (np.sqrt(3) * self.hop[0] * self.a) / (2 * self.hbar_ev)
+        self.a = LATTICE_CONSTANT
+        self.v = fermi_v(self.hop[0], self.a)
         self.qc = self.hop[1] / (self.v * self.hbar_ev)
         self.bernal_fault = bernal_fault
         self.bernal_layer = bernal_layer
         self.extra_hop_terms = np.array([-0.017, 0.38, 0.14])
         self.mag_dep = mag_dep
         self._construct_matrix()
-        threshold = self.soliton_threshold()
-        zero_thresh = self.zero_energy_threshold()
-        print(f"Hamiltonian matrix constructed for n={n} layers.")
-        print(f"Soliton formation threshold magnetic field: {threshold:.2f} T")
-        print(f"Zero-energy states threshold magnetic field: {zero_thresh:.2f} T")
-
-    def fermi_v(self, hop: float) -> float:
-        """Calculate the Fermi velocity for a given intralayer hopping parameter.
-        Args:
-            hop (float): The intralayer hopping parameter in eV.
-        Returns:
-            float: The Fermi velocity in m/s.
-        """
-        return (np.sqrt(3) * hop * self.a) / (2 * self.hbar_ev)
-
-    @property
-    def file_path(self) -> str:
-        bernal_str = f"bernal_{self.bernal_layer}" if self.bernal_fault else "no_bernal"
-        return f"n_{self.n}_{bernal_str}"
-
-    @property
-    def disorder_text(self) -> str:
-        if self.disorder_type == DisorderType.ONSITE:
-            return f"onsite_disorder_{self.disorder_strength:.2f}"
-        elif self.disorder_type == DisorderType.HOPPING:
-            return f"hopping_disorder_{self.disorder_strength:.2f}"
-        elif self.disorder_type == DisorderType.BOTH:
-            return f"both_disorder_{self.disorder_strength:.2f}"
-        else:
-            return "no_disorder"
 
     def _get_pi(
         self,
@@ -185,7 +156,7 @@ class Hamiltonian:
 
     def add_extra_hopping(self, i: int) -> None:
         _, gamma_3, gamma_4 = self.extra_hop_terms
-        v_3, v_4 = self.fermi_v(gamma_3), self.fermi_v(gamma_4)
+        v_3, v_4 = fermi_v(gamma_3, self.a), fermi_v(gamma_4, self.a)
         try:
             pi_half = self._get_pi(self.q, self.mag, i + 0.5, mag_dep=self.mag_dep)
             self._matrix[2 * i, 2 * i + 2] += -self.hbar_ev * v_4 * pi_half.conjugate()
@@ -286,19 +257,6 @@ class Hamiltonian:
     def matrix(self) -> np.ndarray:
         return self._matrix
 
-    def eigh(self) -> tuple[np.ndarray, np.ndarray]:
-        """
-        Solve the hamiltonian.
-        Args:
-            q (np.ndarray): A 2D momentum vector.
-            mag (np.ndarray): A 2D magnetic field vector.
-        Returns:
-            tuple[np.ndarray, np.ndarray]: Eigenvalues, Eigenvectors
-        """
-        ham = self._matrix
-        evals, evecs = np.linalg.eigh(ham)
-        return evals, evecs
-
     def update_q(self, q: np.ndarray) -> np.ndarray:
         """
         Update the momentum vector and reconstruct the Hamiltonian matrix.
@@ -343,127 +301,3 @@ class Hamiltonian:
             -self.disorder_strength, self.disorder_strength, size=self.n - 1
         )
         return self._construct_matrix()
-
-    def evals(self) -> np.ndarray:
-        return np.linalg.eigvalsh(self._matrix)
-
-    def evecs(self) -> np.ndarray:
-        v = np.linalg.eigh(self.matrix())[1]
-        return v
-
-    def zero_energy_states(
-        self, start: int = 0, end: int = 0
-    ) -> tuple[list[np.ndarray], list[complex]]:
-        evals, evecs = self.eigh()
-        zero_states_vec = []
-        zero_states_e = []
-        """
-        for i, val in enumerate(evals):
-            print(f"Eigenvalue {i}: {val}")
-            if np.isclose(val, 0, atol=1e-2):
-                zero_state_vec = evecs[:, i]
-                zero_states_vec.append(zero_state_vec)
-                zero_states_e.append(val)
-        # two lowest positive and two highest negative eigenvalues
-
-        pos_indices = [i for i, val in enumerate(evals) if val >= 0]
-        neg_indices = [i for i, val in enumerate(evals) if val < 0]
-        pos_indices.sort(key=lambda i: evals[i])
-        neg_indices.sort(key=lambda i: evals[i], reverse=True)
-        selected_indices = neg_indices[:num] + pos_indices[:num]
-        for i in selected_indices:
-            zero_state_vec = evecs[:, i]
-            zero_states_vec.append(zero_state_vec)
-            zero_states_e.append(evals[i])
-        """
-        middle_pos = self.n
-        middle_neg = self.n - 1
-
-        for i in range(start, end + 1):
-            zero_state_vec_pos = evecs[:, middle_pos + i]
-            zero_state_vec_neg = evecs[:, middle_neg - i]
-            zero_states_vec.append(zero_state_vec_pos)
-            zero_states_vec.append(zero_state_vec_neg)
-            zero_states_e.append(evals[middle_pos + i])
-            zero_states_e.append(evals[middle_neg - i])
-
-        return zero_states_vec, zero_states_e
-
-    def egap(self) -> float:
-        _, energies = self.zero_energy_states()
-        gap = np.abs(energies[0] - energies[1])
-
-        return gap
-
-    def flux_all(self) -> float:
-        """
-        Calculate the magnetic flux through the multilayer system.
-        Returns:
-            float: The magnetic flux in Weber.
-        """
-        bx, _ = self.mag
-        flux = self.a * self.d * (self.n - 1) * bx
-        return flux
-
-    def soliton_threshold(self) -> float:
-        """
-        Calculate the soliton formation threshold magnetic field.
-        Returns:
-            float: The threshold magnetic field in Tesla.
-        """
-        flux_0 = h / eC
-        gamma_1 = self.hop[1]
-        gamma_0 = self.hop[0]
-        frac = (flux_0 * 2 * gamma_1) / (np.sqrt(3) * np.pi * gamma_0)
-        bx = frac / (self.a * self.d * (self.n - 1))
-        return bx
-
-    def soliton_collision_threshold(self) -> float:
-        """
-        Calculate the magnetic field at which soltion collides with zero-energy states
-        at the stracking fault.
-        Returns:
-            float: The threshold magnetic field in Tesla.
-        """
-        print(
-            f"Calculating soliton collision threshold for Bernal layer {self.bernal_layer} and total layers {self.n}"
-        )
-        layer_offset = (self.bernal_layer + 1) - ((self.n - 1) / 2)
-        layer_position = layer_offset * self.d
-        print(f"Layer offset from center: {layer_offset}")
-        flux_0 = h / eC
-        num = flux_0 * self.qc
-        denom = np.abs(layer_position * 2 * np.pi)
-        print(f"Numerator: {num:.2e}, Denominator: {denom:.2e}")
-        bx = num / denom
-        return bx
-
-    def zero_energy_threshold(self):
-        """
-        Calculate the magnetic field at which zero-energy states disappear.
-        Returns:
-            float: The threshold magnetic field in Tesla.
-        """
-        flux_0 = h / eC
-        gamma_1 = self.hop[1]
-        gamma_0 = self.hop[0]
-        frac = (2 * gamma_1 * flux_0 * self.n) / (np.sqrt(3) * np.pi * gamma_0)
-        bx = frac / (self.a * self.d * (self.n - 1))
-        return bx
-
-    def zero_energy_threshold_bernal(self):
-        """
-        Calculate the magnetic field at which zero-energy states disappear.
-        Returns:
-            float: The threshold magnetic field in Tesla.
-        """
-        n_1 = self.n - (self.bernal_layer + 1)
-        n_2 = self.bernal_layer + 1
-        flux_0 = h / eC
-        gamma_1 = self.hop[1]
-        gamma_0 = self.hop[0]
-        frac_1 = (2 * gamma_1 * flux_0 * n_1) / (np.sqrt(3) * np.pi * gamma_0)
-        frac_2 = (2 * gamma_1 * flux_0 * n_2) / (np.sqrt(3) * np.pi * gamma_0)
-        bx_1 = frac_1 / (self.a * self.d * (n_1 - 1))
-        bx_2 = frac_2 / (self.a * self.d * (n_2 - 1))
-        return bx_1, bx_2

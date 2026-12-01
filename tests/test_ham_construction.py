@@ -139,16 +139,3 @@ def test_hopping_disorder_is_added_once():
     for i in range(n - 1):
         expected = ham.hop[1] + ham.hopping_disorder_array[i]
         assert m[2 * i + 1, 2 * i + 2] == pytest.approx(expected)
-
-
-def test_file_path_and_disorder_text():
-    assert Hamiltonian(n=4).file_path == "n_4_no_bernal"
-    assert (
-        Hamiltonian(n=4, bernal_fault=True, bernal_layer=1).file_path
-        == "n_4_bernal_1"
-    )
-    assert Hamiltonian(n=4).disorder_text == "no_disorder"
-    ham = Hamiltonian(
-        n=4, disorder_type=DisorderType.ONSITE, disorder_strength=0.1
-    )
-    assert ham.disorder_text == "onsite_disorder_0.10"
