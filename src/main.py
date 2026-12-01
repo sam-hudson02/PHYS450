@@ -1,5 +1,6 @@
 import numpy as np
 from sim import Simulation
+import utils
 from ham import DisorderType, Hamiltonian
 
 
@@ -31,9 +32,9 @@ def band_structure_prob():
     ham = Hamiltonian(n=n, disorder_type=disorder_type, disorder_strength=disorder_strength,
                         bernal_fault=bernal, bernal_layer=bernal_layer, onsite=onsite_energy)
     sim = Simulation(ham)
-    zero_energy_bx = ham.zero_energy_threshold()
-    soliton_bx = ham.soliton_threshold()
-    soliton_bx_colision = ham.soliton_collision_threshold()
+    zero_energy_bx = utils.zero_energy_threshold(ham)
+    soliton_bx = utils.soliton_threshold(ham)
+    soliton_bx_colision = utils.soliton_collision_threshold(ham)
     print(f"soliton threshold: {soliton_bx:.2f} T")
     print(f"soliton collision threshold: {soliton_bx_colision:.2f} T")
     mags.append(soliton_bx)
