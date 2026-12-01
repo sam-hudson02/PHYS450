@@ -122,13 +122,14 @@ class Hamiltonian:
         self._matrix = np.zeros((2 * self.n, 2 * self.n), dtype=complex)
         for i in range(self.n):
             self.add_intralayer_hopping(i)
-            self.add_interlayer_hopping(i)
+            if i < self.n - 1:
+                self.add_interlayer_hopping(i)
             self.add_onsite_energy(i)
 
             if self.extra_hop:
                 self.add_extra_hopping(i)
 
-            self.add_disorder()
+        self.add_disorder()
 
         if self.bernal_fault:
             self.construct_bf()
@@ -177,10 +178,10 @@ class Hamiltonian:
 
     def add_intralayer_hopping(self, i: int) -> None:
         pi = self._get_pi(self.q, self.mag, i)
-        self.add_intralayer_term(i, -self.hbar_ev * self.v * pi)
+        self.add_intralayer_term(i, self.hbar_ev * self.v * pi)
 
     def add_interlayer_hopping(self, i: int) -> None:
-        self.add_interlayer_term(i, -self.hop[1])
+        self.add_interlayer_term(i, self.hop[1])
 
     def add_extra_hopping(self, i: int) -> None:
         _, gamma_3, gamma_4 = self.extra_hop_terms
@@ -207,18 +208,24 @@ class Hamiltonian:
     ) -> None:
         """
         Add an intralayer term to the Hamiltonian matrix for layer i.
+
+        The term is added to the B_i A_i element and its conjugate to the
+        A_i B_i element, so passing hbar * v_F * pi gives the block
+        [[0, hbar v_F pi^dagger], [hbar v_F pi, 0]].
         Args:
             i (int): The layer index.
             term (complex): The term to be added to the Hamiltonian matrix.
+            conjugate (bool): If True, the A_i B_i element gets the complex
+            conjugate of term. If False, both elements get term unchanged.
         """
         if i < 0 or i >= self.n:
             raise ValueError(
                 f"Layer index out of bounds for intralayer term:\
                              \n{i} not in [0, {self.n - 1}]"
             )
-        opposite_term = np.conjugate(term) if conjugate else term
-        self._matrix[2 * i, 2 * i + 1] += term
-        self._matrix[2 * i + 1, 2 * i] += opposite_term
+        upper_term = np.conjugate(term) if conjugate else term
+        self._matrix[2 * i, 2 * i + 1] += upper_term
+        self._matrix[2 * i + 1, 2 * i] += term
 
     def add_interlayer_term(self, i: int, term: float) -> None:
         """
