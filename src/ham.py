@@ -122,13 +122,14 @@ class Hamiltonian:
         self._matrix = np.zeros((2 * self.n, 2 * self.n), dtype=complex)
         for i in range(self.n):
             self.add_intralayer_hopping(i)
-            self.add_interlayer_hopping(i)
+            if i < self.n - 1:
+                self.add_interlayer_hopping(i)
             self.add_onsite_energy(i)
 
             if self.extra_hop:
                 self.add_extra_hopping(i)
 
-            self.add_disorder()
+        self.add_disorder()
 
         if self.bernal_fault:
             self.construct_bf()
@@ -177,10 +178,10 @@ class Hamiltonian:
 
     def add_intralayer_hopping(self, i: int) -> None:
         pi = self._get_pi(self.q, self.mag, i)
-        self.add_intralayer_term(i, -self.hbar_ev * self.v * pi)
+        self.add_intralayer_term(i, self.hbar_ev * self.v * pi.conjugate())
 
     def add_interlayer_hopping(self, i: int) -> None:
-        self.add_interlayer_term(i, -self.hop[1])
+        self.add_interlayer_term(i, self.hop[1])
 
     def add_extra_hopping(self, i: int) -> None:
         _, gamma_3, gamma_4 = self.extra_hop_terms
