@@ -1,6 +1,10 @@
 from enum import Enum
+
 import numpy as np
-from scipy.constants import h, hbar as hbar_SI, e as eC
+from scipy.constants import e as eC
+from scipy.constants import h
+from scipy.constants import hbar as hbar_SI
+
 
 class DisorderType(Enum):
     NONE = 0
@@ -8,26 +12,28 @@ class DisorderType(Enum):
     HOPPING = 2
     BOTH = 3
 
+
 class Hamiltonian:
-    def __init__(self, n: int,
-                 q: np.ndarray = np.array([0.0, 0.0]),
-                 hop: np.ndarray = np.array([3.16, 0.381]),
-                 mag: np.ndarray = np.array([0.0, 0.0]),
-                 onsite: float = 0.0,
-                 d: float = 0.346e-9,
-                 disorder_type: DisorderType = DisorderType.NONE,
-                 disorder_strength: float = 0.0,
-                 bernal_fault: bool = False,
-                 bernal_layer: int = 2,
-                 extra_hop: bool = False,
-                 mag_dep: bool = True):
+    def __init__(
+        self,
+        n: int,
+        q: np.ndarray = np.array([0.0, 0.0]),
+        hop: np.ndarray = np.array([3.16, 0.381]),
+        mag: np.ndarray = np.array([0.0, 0.0]),
+        onsite: float = 0.0,
+        d: float = 0.346e-9,
+        disorder_type: DisorderType = DisorderType.NONE,
+        disorder_strength: float = 0.0,
+        bernal_fault: bool = False,
+        bernal_layer: int = 2,
+        extra_hop: bool = False,
+        mag_dep: bool = True,
+    ):
         print(f"q: {q}")
         self.q = q
         self.n = n
         self.d = d
         self.hop = hop
-        self.gamma_0 = hop[0]
-        self.gamma_1 = hop[1]
         self.mag = mag
         self.extra_hop = extra_hop
         self.onsite_energy = onsite
@@ -43,7 +49,7 @@ class Hamiltonian:
         self.bernal_layer = bernal_layer
         self.extra_hop_terms = np.array([-0.017, 0.38, 0.14])
         self.mag_dep = mag_dep
-        self._matrix = self._construct_matrix()
+        self._construct_matrix()
         threshold = self.soliton_threshold()
         zero_thresh = self.zero_energy_threshold()
         print(f"Hamiltonian matrix constructed for n={n} layers.")
@@ -64,7 +70,7 @@ class Hamiltonian:
         bernal_str = f"bernal_{self.bernal_layer}" if self.bernal_fault else "no_bernal"
         return f"n_{self.n}_{bernal_str}"
 
-    @property 
+    @property
     def disorder_text(self) -> str:
         if self.disorder_type == DisorderType.ONSITE:
             return f"onsite_disorder_{self.disorder_strength:.2f}"
@@ -75,9 +81,13 @@ class Hamiltonian:
         else:
             return "no_disorder"
 
-
-    def _get_pi(self, q: np.ndarray, mag: np.ndarray, i: float | int, dag: bool, 
-                mag_dep: bool = True) -> np.ndarray:
+    def _get_pi(
+        self,
+        q: np.ndarray,
+        mag: np.ndarray,
+        i: float,
+        mag_dep: bool = True,
+    ) -> np.ndarray:
         """Compute pi term for Hamiltonian matrix.
 
         Args:
@@ -96,11 +106,7 @@ class Hamiltonian:
             shift = 0
         real_part = qx + shift * by
         imag_part = qy - shift * bx
-        if dag:
-            result = (real_part) - 1j * imag_part
-        else:
-            result = (real_part) + 1j * imag_part
-        return result
+        return (real_part) + 1j * imag_part
 
     def _construct_matrix(self) -> np.ndarray:
         """
@@ -113,82 +119,136 @@ class Hamiltonian:
         Returns:
             np.ndarray: The Hamiltonian matrix.
         """
-
-        _, gamma_1 = self.hop
-        gamma_2, gamma_3, gamma_4 = self.extra_hop_terms
-        v_3, v_4 = self.fermi_v(gamma_3), self.fermi_v(gamma_4)
-
-        ham = np.zeros((2 * self.n, 2 * self.n), dtype=complex)
+        self._matrix = np.zeros((2 * self.n, 2 * self.n), dtype=complex)
         for i in range(self.n):
-            # intralayer hopping
-            pi = self._get_pi(self.q, self.mag, i, dag=False)
-            pi_dagger = self._get_pi(self.q, self.mag, i, dag=True)
-            ham[2 * i, 2 * i + 1] = self.hbar_ev * self.v * pi_dagger
-            ham[2 * i + 1, 2 * i] = self.hbar_ev * self.v * pi
-
-            # onsite energy
-            ham[2 * i, 2 * i] += self.onsite_energy
-            ham[2 * i + 1, 2 * i + 1] -= self.onsite_energy
+            self.add_intralayer_hopping(i)
+            self.add_interlayer_hopping(i)
+            self.add_onsite_energy(i)
 
             if self.extra_hop:
-                try:
-                    pi_half = self._get_pi(self.q, self.mag, i + 0.5, dag=False,
-                                           mag_dep=self.mag_dep)
-                    pi_half_dagger = self._get_pi(self.q, self.mag, i + 0.5, dag=True,
-                                                  mag_dep=self.mag_dep)
-                    ham[2 * i, 2 * i + 2] += -self.hbar_ev * v_4 * pi_half_dagger
-                    ham[2 * i + 2, 2 * i] += -self.hbar_ev * v_4 * pi_half
-                    ham[2 * i , 2 * i + 3] += self.hbar_ev * v_3 * pi_half
-                    ham[2 * i + 3, 2 * i] += self.hbar_ev * v_3 * pi_half_dagger
-                except IndexError:
-                    pass
+                self.add_extra_hopping(i)
 
-            # interlayer hopping
-            if i < self.n - 1:
-                ham[2 * i + 1, 2 * (i + 1)] = gamma_1
-                ham[2 * (i + 1), 2 * i + 1] = gamma_1
-                if self.extra_hop:
-                    pi_half = self._get_pi(self.q, self.mag, i + 0.5, dag=False,
-                                           mag_dep=self.mag_dep)
-                    pi_half_dagger = self._get_pi(self.q, self.mag, i + 0.5, dag=True,
-                                                  mag_dep=self.mag_dep)
-                    ham[2 * i + 1, 2 * (i + 1) + 1] += -self.hbar_ev * v_4 * pi_half_dagger
-                    ham[2 * (i + 1) + 1, 2 * i + 1] += -self.hbar_ev * v_4 * pi_half
-
-        # onsite disorder
-        if self.disorder_type == DisorderType.ONSITE \
-        or self.disorder_type == DisorderType.BOTH:
-            if self.onsite_disorder_array is None:
-                self.onsite_disorder_array = np.random.uniform(
-                    -self.disorder_strength,
-                    self.disorder_strength,
-                    size=self.n
-                )
-            for i in range(self.n):
-                onsite_energy = self.onsite_disorder_array[i]
-                ham[2 * i, 2 * i] += onsite_energy
-                ham[2 * i + 1, 2 * i + 1] += onsite_energy
-
-        # hopping disorder
-        if self.disorder_type == DisorderType.HOPPING \
-        or self.disorder_type == DisorderType.BOTH:
-            if self.hopping_disorder_array is None:
-                self.hopping_disorder_array = np.random.uniform(
-                    -self.disorder_strength,
-                    self.disorder_strength,
-                    size=self.n - 1
-                )
-            for i in range(self.n - 1):
-                hopping_variation = self.hopping_disorder_array[i]
-                ham[2 * i + 1, 2 * (i + 1)] += hopping_variation
-                ham[2 * (i + 1), 2 * i + 1] += hopping_variation
+            self.add_disorder()
 
         if self.bernal_fault:
-            ham = self.construct_bf(ham)
-        self._matrix = ham
-        return ham
+            self.construct_bf()
 
-    def construct_bf(self, ham: np.ndarray) -> np.ndarray:
+        return self._matrix
+
+    def add_disorder(self) -> None:
+        # onsite disorder
+        has_onsite_disorder = (
+            self.disorder_type == DisorderType.ONSITE
+            or self.disorder_type == DisorderType.BOTH
+        )
+
+        has_hopping_disorder = (
+            self.disorder_type == DisorderType.HOPPING
+            or self.disorder_type == DisorderType.BOTH
+        )
+
+        if has_onsite_disorder:
+            self.add_onsite_disorder()
+
+        # hopping disorder
+        if has_hopping_disorder:
+            self.add_hopping_disorder()
+
+    def add_onsite_disorder(self) -> None:
+        if self.onsite_disorder_array is None:
+            self.onsite_disorder_array = np.random.uniform(
+                -self.disorder_strength, self.disorder_strength, size=self.n
+            )
+        for i in range(self.n):
+            onsite_energy = self.onsite_disorder_array[i]
+            self.add_onsite_term(i, onsite_energy, staggered=False)
+
+    def add_hopping_disorder(self) -> None:
+        if self.hopping_disorder_array is None:
+            self.hopping_disorder_array = np.random.uniform(
+                -self.disorder_strength, self.disorder_strength, size=self.n - 1
+            )
+        for i in range(self.n - 1):
+            hopping_variation = self.hopping_disorder_array[i]
+            self.add_interlayer_term(i, hopping_variation)
+
+    def add_onsite_energy(self, i: int) -> None:
+        self.add_onsite_term(i, self.onsite_energy, staggered=True)
+
+    def add_intralayer_hopping(self, i: int) -> None:
+        pi = self._get_pi(self.q, self.mag, i)
+        self.add_intralayer_term(i, -self.hbar_ev * self.v * pi)
+
+    def add_interlayer_hopping(self, i: int) -> None:
+        self.add_interlayer_term(i, -self.hop[1])
+
+    def add_extra_hopping(self, i: int) -> None:
+        _, gamma_3, gamma_4 = self.extra_hop_terms
+        v_3, v_4 = self.fermi_v(gamma_3), self.fermi_v(gamma_4)
+        try:
+            pi_half = self._get_pi(self.q, self.mag, i + 0.5, mag_dep=self.mag_dep)
+            self._matrix[2 * i, 2 * i + 2] += -self.hbar_ev * v_4 * pi_half.conjugate()
+            self._matrix[2 * i + 2, 2 * i] += -self.hbar_ev * v_4 * pi_half
+            self._matrix[2 * i, 2 * i + 3] += self.hbar_ev * v_3 * pi_half
+            self._matrix[2 * i + 3, 2 * i] += self.hbar_ev * v_3 * pi_half.conjugate()
+            if i < self.n - 1:
+                pi_half = self._get_pi(self.q, self.mag, i + 0.5, mag_dep=self.mag_dep)
+                self._matrix[2 * i + 1, 2 * (i + 1) + 1] += (
+                    -self.hbar_ev * v_4 * pi_half.conjugate()
+                )
+                self._matrix[2 * (i + 1) + 1, 2 * i + 1] += (
+                    -self.hbar_ev * v_4 * pi_half
+                )
+        except IndexError:
+            pass
+
+    def add_intralayer_term(
+        self, i: int, term: complex, conjugate: bool = True
+    ) -> None:
+        """
+        Add an intralayer term to the Hamiltonian matrix for layer i.
+        Args:
+            i (int): The layer index.
+            term (complex): The term to be added to the Hamiltonian matrix.
+        """
+        if i < 0 or i >= self.n:
+            raise ValueError(
+                f"Layer index out of bounds for intralayer term:\
+                             \n{i} not in [0, {self.n - 1}]"
+            )
+        opposite_term = np.conjugate(term) if conjugate else term
+        self._matrix[2 * i, 2 * i + 1] += term
+        self._matrix[2 * i + 1, 2 * i] += opposite_term
+
+    def add_interlayer_term(self, i: int, term: float) -> None:
+        """
+        Add an interlayer term to the Hamiltonian matrix between layers i and i+1.
+        Args:
+            i (int): The layer index.
+            term (float): The term to be added to the Hamiltonian matrix.
+        """
+        if i < 0 or i >= self.n - 1:
+            raise ValueError(
+                f"Layer index out of bounds for interlayer term:\
+                             \n{i} not in [0, {self.n - 2}]"
+            )
+        self._matrix[2 * i + 1, 2 * (i + 1)] += term
+        self._matrix[2 * (i + 1), 2 * i + 1] += term
+
+    def add_onsite_term(self, i: int, term: float, staggered: bool) -> None:
+        """
+        Add an onsite term to the Hamiltonian matrix for layer i.
+        Args:
+            i (int): The layer index.
+            term (float): The term to be added to the Hamiltonian matrix.
+            staggered (bool): If True, the term is added with opposite signs to the two
+            sublattices of the layer. If False, the term is added with the same sign.
+        """
+        opposite_sign = -1 if staggered else 1
+        self._matrix[2 * i, 2 * i] += term
+        self._matrix[2 * i + 1, 2 * i + 1] += opposite_sign * term
+
+    def construct_bf(self) -> None:
         """
         Constructs a Hamiltonian matrix with a Bernal fault between layers i and i+1.
         Args:
@@ -198,28 +258,27 @@ class Hamiltonian:
         """
         i = self.bernal_layer
         if i < 0 or i >= self.n - 1:
-            raise ValueError(f"Layer index out of bounds for Bernal fault:\
-                             \n{i} not in [0, {self.n - 2}]")
-
+            raise ValueError(
+                f"Layer index out of bounds for Bernal fault:\
+                             \n{i} not in [0, {self.n - 2}]"
+            )
 
         # get existing interlayer hopping between layers i and i+1
         # this accounts for any disorder that may have been added to the hopping terms
-        hop1 = ham[2 * i + 1, 2 * (i + 1)] 
-        hop2 = ham[2 * (i + 1), 2 * i + 1]
+        hop1 = self._matrix[2 * i + 1, 2 * (i + 1)]
+        hop2 = self._matrix[2 * (i + 1), 2 * i + 1]
 
         # Remove interlayer hopping between specified layers
-        ham[2 * i + 1, 2 * (i + 1)] = 0
-        ham[2 * (i + 1), 2 * i + 1] = 0
+        self._matrix[2 * i + 1, 2 * (i + 1)] = 0
+        self._matrix[2 * (i + 1), 2 * i + 1] = 0
 
         # Add hopping between the other sublattices of the two layers
-        ham[2 * i, 2 * (i + 1) + 1] = hop1
-        ham[2 * (i + 1) + 1, 2 * i] = hop2
-
-        return ham
+        self._matrix[2 * i, 2 * (i + 1) + 1] = hop1
+        self._matrix[2 * (i + 1) + 1, 2 * i] = hop2
 
     def matrix(self) -> np.ndarray:
         return self._matrix
-    
+
     def eigh(self) -> tuple[np.ndarray, np.ndarray]:
         """
         Solve the hamiltonian.
@@ -244,7 +303,7 @@ class Hamiltonian:
         self.q = q
         return self._construct_matrix()
 
-    def  update_mag(self, mag: np.ndarray) -> np.ndarray:
+    def update_mag(self, mag: np.ndarray) -> np.ndarray:
         """
         Update the magnetic field vector and reconstruct the Hamiltonian matrix.
         Args:
@@ -255,8 +314,11 @@ class Hamiltonian:
         self.mag = mag
         return self._construct_matrix()
 
-    def update_disorder(self, disorder_type: DisorderType | None = None,
-                        disorder_strength: float | None = None) -> np.ndarray:
+    def update_disorder(
+        self,
+        disorder_type: DisorderType | None = None,
+        disorder_strength: float | None = None,
+    ) -> np.ndarray:
         """
         Randomly draw new disorder values for the onsite and hopping disorder arrays and reconstruct the Hamiltonian matrix.
         Returns:
@@ -268,14 +330,10 @@ class Hamiltonian:
             self.disorder_strength = disorder_strength
 
         self.onsite_disorder_array = np.random.uniform(
-            -self.disorder_strength,
-            self.disorder_strength,
-            size=self.n
+            -self.disorder_strength, self.disorder_strength, size=self.n
         )
         self.hopping_disorder_array = np.random.uniform(
-            -self.disorder_strength,
-            self.disorder_strength,
-            size=self.n - 1
+            -self.disorder_strength, self.disorder_strength, size=self.n - 1
         )
         return self._construct_matrix()
 
@@ -286,7 +344,9 @@ class Hamiltonian:
         v = np.linalg.eigh(self.matrix())[1]
         return v
 
-    def zero_energy_states(self, start: int = 0, end: int = 0) -> tuple[list[np.ndarray], list[complex]]:
+    def zero_energy_states(
+        self, start: int = 0, end: int = 0
+    ) -> tuple[list[np.ndarray], list[complex]]:
         evals, evecs = self.eigh()
         zero_states_vec = []
         zero_states_e = []
@@ -312,14 +372,13 @@ class Hamiltonian:
         middle_pos = self.n
         middle_neg = self.n - 1
 
-        for i in range(start, end+1):
+        for i in range(start, end + 1):
             zero_state_vec_pos = evecs[:, middle_pos + i]
             zero_state_vec_neg = evecs[:, middle_neg - i]
             zero_states_vec.append(zero_state_vec_pos)
             zero_states_vec.append(zero_state_vec_neg)
             zero_states_e.append(evals[middle_pos + i])
             zero_states_e.append(evals[middle_neg - i])
-
 
         return zero_states_vec, zero_states_e
 
@@ -354,12 +413,14 @@ class Hamiltonian:
 
     def soliton_collision_threshold(self) -> float:
         """
-        Calculate the magnetic field at which soltion collides with zero-energy states 
+        Calculate the magnetic field at which soltion collides with zero-energy states
         at the stracking fault.
         Returns:
             float: The threshold magnetic field in Tesla.
         """
-        print(f"Calculating soliton collision threshold for Bernal layer {self.bernal_layer} and total layers {self.n}")
+        print(
+            f"Calculating soliton collision threshold for Bernal layer {self.bernal_layer} and total layers {self.n}"
+        )
         layer_offset = (self.bernal_layer + 1) - ((self.n - 1) / 2)
         layer_position = layer_offset * self.d
         print(f"Layer offset from center: {layer_offset}")
@@ -369,7 +430,7 @@ class Hamiltonian:
         print(f"Numerator: {num:.2e}, Denominator: {denom:.2e}")
         bx = num / denom
         return bx
-    
+
     def zero_energy_threshold(self):
         """
         Calculate the magnetic field at which zero-energy states disappear.
@@ -399,4 +460,3 @@ class Hamiltonian:
         bx_1 = frac_1 / (self.a * self.d * (n_1 - 1))
         bx_2 = frac_2 / (self.a * self.d * (n_2 - 1))
         return bx_1, bx_2
-
