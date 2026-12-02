@@ -80,7 +80,7 @@ def dos():
                       mag=mag, q=q, bernal_fault=bernal, bernal_layer=bernal_layer, 
                       onsite=onsite_energy)
     sim = Simulation(ham)
-    result = sim.dos(energy_range=1, r=r, q_steps=1000, max_qx_qc=10, steps=500)
+    result = sim.dos(energy_range=1, r=r, steps=500)
     fig = plotting.plot_dos(result)
     plotting.save_figure(fig, plotting.dos_path(result), dpi=300)
 

@@ -6,6 +6,8 @@ writes files; see plotting.py for that.
 
 import numpy as np
 from alive_progress import alive_bar
+from scipy.constants import e as eC
+from scipy.constants import hbar as hbar_SI
 
 from ham import DisorderType, Hamiltonian
 from results import (
@@ -114,73 +116,97 @@ class Simulation:
             evals=collected_evals,
         )
 
-    def dos_at_e(self, e: float, evals: np.ndarray) -> float:
-        fac = 0.005
-        loz = fac * self.ham.hop[1]
-        total = 0
-        for eval in evals:
-            total += loz / ((e - eval) ** 2 + loz**2)
-        return total / (np.pi * self.ham.n * 2)
-
     def dos(
         self,
         energy_range: float = 1.0,
         steps: int = 500,
         r: int = 1,
-        max_qx_qc: float = 10,
-        q_steps: int = 1000,
+        max_q_qc: float | None = None,
+        q_steps: int = 301,
+        broadening: float = 0.02,
     ) -> DensityOfStates:
-        q_range = max_qx_qc * self.ham.qc
-        qxs = np.linspace(0, q_range, q_steps)
-        e_range = energy_range
-        es = np.linspace(-e_range, e_range, steps)
-        dos_values = np.zeros(steps)
-        q_step = max_qx_qc / q_steps
-
         """
-        # iterate over relizations of disorder
-        for run in range(r):
-            print(f"Calculating DOS: Realization {run+1} of {r}")
-            self.ham.update_disorder()
-            with alive_bar(steps, title="Calculating DOS") as bar:
-                # scan over energy range for each realization of disorder
-                for i, e in enumerate(es):
-                    # integrate over qx for each energy value
-                    e_actual = e * self.ham.hop[1]
-                    for qx in qxs:
-                        q = np.array([qx, 0])
-                        self.ham.update_q(q)
-                        evals = self.solver.evals()
-                        dos_values[i] += self.dos_at_e(e_actual, evals)
-                    bar()
-        dos_values /= r
-        dos_values /= self.ham.d
-        dos_values *= q_step
-        """
+        Density of states averaged over r disorder realisations.
 
-        with alive_bar(q_steps, title="Calculating DOS") as bar:
-            for qx in qxs:
-                q = np.array([qx, 0])
-                self.ham.update_q(q)
-                for _ in range(r):
-                    self.ham.update_disorder()
-                    evals = self.solver.evals()
-                    for i, e in enumerate(es):
-                        e_actual = e * self.ham.hop[1]
-                        dos_values[i] += self.dos_at_e(e_actual, evals)
+        Integrates over a square 2D grid of in-plane momenta,
+        g(eps) = sum_n integral d^2q / (2 pi)^2  delta(eps - eps_n(q)),
+        with each delta function broadened into a Gaussian. One spin and
+        one valley are counted.
+
+        Args:
+            energy_range: Energies from -energy_range to +energy_range, in
+                units of gamma_1.
+            steps: Number of energy points.
+            r: Number of disorder realisations. Each realisation is fixed
+                for the whole q-grid.
+            max_q_qc: Half-width of the q-grid in units of q_c, before
+                adding the largest field shift of any layer. Defaults to
+                energy_range + 2, which contains every state in the window.
+            q_steps: Grid points per q axis. The level spacing between
+                neighbouring points is about (2 * max_q_qc / q_steps) gamma_1;
+                keep it at or below `broadening` or the DOS will ripple.
+            broadening: Gaussian standard deviation, in units of gamma_1.
+        Returns:
+            DensityOfStates with energies in units of gamma_1 and the DOS
+            in units of 1 / (gamma_1 a^2), a the lattice constant.
+        """
+        ham = self.ham
+        gamma_1 = ham.hop[1]
+        if max_q_qc is None:
+            max_q_qc = energy_range + 2
+
+        # In-plane field shifts each layer's momentum by up to e z B / hbar;
+        # widen the grid so shifted states stay inside it.
+        z_max = (ham.n - 1) / 2 * ham.d
+        field_shift = eC * z_max * np.linalg.norm(ham.mag) / hbar_SI
+        q_max = max_q_qc * ham.qc + field_shift
+        qs = np.linspace(-q_max, q_max, q_steps)
+        qx, qy = np.meshgrid(qs, qs, indexing="ij")
+        cell = ((qs[1] - qs[0]) * ham.a) ** 2 / (2 * np.pi) ** 2
+
+        es = np.linspace(-energy_range, energy_range, steps)
+        # Histogram on a fine internal grid (bins much narrower than the
+        # broadening, so binning adds no visible smoothing), smooth with a
+        # Gaussian, then interpolate onto es. The window is padded by
+        # 5 sigma so states just outside it still contribute.
+        de = broadening / 10
+        pad = 5 * broadening
+        n_bins = int(np.ceil((2 * (energy_range + pad)) / de))
+        edges = np.linspace(-energy_range - pad, energy_range + pad, n_bins + 1)
+        centres = (edges[:-1] + edges[1:]) / 2
+        de = edges[1] - edges[0]
+        half = int(np.ceil(pad / de))
+        offsets = de * np.arange(-half, half + 1)
+        kernel = np.exp(-0.5 * (offsets / broadening) ** 2)
+        kernel /= kernel.sum()
+
+        fine = np.zeros(n_bins)
+        with alive_bar(r, title="Calculating DOS") as bar:
+            for _ in range(r):
+                if ham.disorder_type != DisorderType.NONE:
+                    ham.update_disorder()
+                evals = self.solver.evals_at(qx, qy) / gamma_1
+                counts, _ = np.histogram(evals, bins=edges)
+                fine += np.convolve(counts, kernel, mode="same")
                 bar()
-        dos_values /= r
-        dos_values /= self.ham.gamma_1
-        dos_values *= q_step
+        fine *= cell / (de * r)
+        dos_values = np.interp(es, centres, fine)
         return DensityOfStates(
-            info=RunInfo.from_ham(self.ham), energies=es, dos=dos_values, max_e=e_range
+            info=RunInfo.from_ham(ham), energies=es, dos=dos_values, max_e=energy_range
         )
 
-    def prob_edge(self, ham: Hamiltonian, num_pairs: int = 2, start: int = 0) -> States:
-        qx = 0 * self.ham.qc
-        ham.update_q(np.array([qx, 0]))
-        vecs, energies = Solver(ham).zero_energy_states(num_pairs, start)
-        return States(info=RunInfo.from_ham(self.ham), vecs=vecs, energies=energies)
+    def prob_edge(
+        self, ham: Hamiltonian | None = None, start: int = 0, end: int = 1
+    ) -> States:
+        """
+        States near zero energy at q = 0: pairs start..end (inclusive), as
+        returned by Solver.zero_energy_states. Uses this simulation's
+        Hamiltonian unless another is given.
+        """
+        ham = ham if ham is not None else self.ham
+        ham.update_q(np.array([0.0, 0.0]))
+        vecs, energies = Solver(ham).zero_energy_states(start, end)
+        return States(info=RunInfo.from_ham(ham), vecs=vecs, energies=energies)
 
     def trig_warp(self, ham: Hamiltonian, band_index: int | None = None) -> TrigWarp:
         qxs = np.linspace(-1.5 * self.ham.qc, 1.5 * self.ham.qc, 500)

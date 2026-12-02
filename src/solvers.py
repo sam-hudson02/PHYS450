@@ -25,6 +25,44 @@ class Solver:
     def evals(self) -> np.ndarray:
         return np.linalg.eigvalsh(self.ham.matrix())
 
+    def evals_at(
+        self, qx: np.ndarray, qy: np.ndarray, chunk: int = 2048
+    ) -> np.ndarray:
+        """
+        Eigenvalues at many momenta at once, without changing ham.q.
+
+        Every q-dependent term of the Hamiltonian is affine in q, so
+        H(q) = H0 + qx * Hx + qy * Hy exactly. H0, Hx and Hy are built once
+        and the matrices are diagonalised in batches.
+        Args:
+            qx, qy: Momenta in 1/m, any matching shape.
+            chunk: Matrices per batch, to bound memory use.
+        Returns:
+            np.ndarray: Eigenvalues in eV, shape qx.shape + (2n,), ascending.
+        """
+        ham = self.ham
+        qx, qy = np.broadcast_arrays(np.asarray(qx, float), np.asarray(qy, float))
+        saved_q = ham.q
+        scale = ham.qc
+        try:
+            h0 = ham.update_q(np.array([0.0, 0.0])).copy()
+            hx = (ham.update_q(np.array([scale, 0.0])) - h0) / scale
+            hy = (ham.update_q(np.array([0.0, scale])) - h0) / scale
+        finally:
+            ham.update_q(saved_q)
+
+        flat_x, flat_y = qx.ravel(), qy.ravel()
+        out = np.empty((flat_x.size, 2 * ham.n))
+        for start in range(0, flat_x.size, chunk):
+            sl = slice(start, start + chunk)
+            batch = (
+                h0
+                + flat_x[sl, None, None] * hx
+                + flat_y[sl, None, None] * hy
+            )
+            out[sl] = np.linalg.eigvalsh(batch)
+        return out.reshape(qx.shape + (2 * ham.n,))
+
     def evecs(self) -> np.ndarray:
         return self.eigh()[1]
 
