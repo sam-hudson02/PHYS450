@@ -1,0 +1,63 @@
+# Example run: 20-layer RMG with a Bernal fault at layer 7 and onsite
+# disorder, swept over in-plane field. Same setup as band_structure_prob()
+# in src/main.py.
+#
+# Every key is optional; anything left out takes its default. A
+# calculation runs only if its table is present.
+
+[hamiltonian]
+n = 20
+onsite = 0.0381         # eV, staggered A/B onsite energy (gamma_1 / 10)
+bernal_layer = 7        # leave out for no stacking fault
+# q = [0.0, 0.0]        # 1/m
+# hop = [3.16, 0.381]   # [gamma_0, gamma_1] in eV
+# mag = [0.0, 0.0]      # [B_x, B_y] in T; B_x is replaced by the sweep
+# d = 0.346e-9          # layer spacing in m
+# extra_hop = false
+# mag_dep = true
+
+[disorder]
+type = "onsite"         # none, onsite, hopping or both
+strength = 0.1          # eV
+seed = 0                # fixes the random disorder; leave out for a new draw each run
+
+[sweep]
+# B_x values in T, or the name of a threshold computed from the Hamiltonian:
+# soliton_threshold, soliton_collision_threshold, zero_energy_threshold
+bx = [0.1, 25, 50, 75, 100, 125, 150, 200, 250, 300, 10000,
+      "soliton_threshold", "soliton_collision_threshold", "zero_energy_threshold"]
+
+[output]
+dir = "./plots"
+dpi = 300
+
+[band_structure]
+samples = 400
+max_qx_qc = 1.5
+hitrate = 1
+band_index = [0]        # band pairs to highlight, counted out from zero energy
+
+[prob_edge]
+start = 0
+end = 0
+
+# Other calculations; uncomment a table to run it.
+#
+# [energy_gap]
+# max_disorder_strength = 0.01
+# samples = 1000
+#
+# [dos]
+# energy_range = 1.0    # gamma_1
+# steps = 500
+# r = 10
+# q_steps = 301
+# broadening = 0.02     # gamma_1
+#
+# [evals_comparison]
+# max_disorder_strength = 50
+# samples = 200
+# passes = 400
+#
+# [trig_warp]
+# band_index = 20
