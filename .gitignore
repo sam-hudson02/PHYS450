@@ -4,3 +4,6 @@
 /venv
 /.venv
 /plots/**
+
+# Private run configs (e.g. report figures); keep out of the repo
+/configs/report/

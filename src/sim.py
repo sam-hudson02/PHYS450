@@ -217,14 +217,8 @@ class Simulation:
     ) -> TrigWarp:
         qxs = np.linspace(-max_q_qc * self.ham.qc, max_q_qc * self.ham.qc, points)
         qys = np.linspace(-max_q_qc * self.ham.qc, max_q_qc * self.ham.qc, points)
-        energies = np.zeros((len(qxs), len(qys), 2 * self.ham.n))
-        solver = Solver(ham)
-        for i, qx in enumerate(qxs):
-            for j, qy in enumerate(qys):
-                q = np.array([qx, qy])
-                ham.update_q(q)
-                evals = solver.evals()
-                energies[i, j, :] = evals
+        qx_grid, qy_grid = np.meshgrid(qxs, qys, indexing="ij")
+        energies = Solver(ham).evals_at(qx_grid, qy_grid)
         if band_index is None:
             # take lowest energy as band index
             band_index = ham.n

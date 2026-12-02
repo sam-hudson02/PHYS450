@@ -132,7 +132,31 @@ def test_matrix_prints_hamiltonian(config):
     assert "0.381" in result.output
 
 
-@pytest.mark.parametrize("path", sorted(CONFIGS.glob("*.toml")), ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "path", sorted(CONFIGS.rglob("*.toml")), ids=lambda p: p.relative_to(CONFIGS).as_posix()
+)
 def test_shipped_configs_are_valid(path):
     result = invoke("check", path)
     assert result.exit_code == 0, result.output
+
+
+def test_run_several_configs(config, tmp_path):
+    second = tmp_path / "second.toml"
+    second.write_text(config.read_text().replace("n = 4", "n = 3"))
+    result = invoke("run", config, second)
+    assert result.exit_code == 0, result.output
+    assert f"== {config}" in result.output and f"== {second}" in result.output
+    assert (tmp_path / "plots" / "n_4_no_bernal").is_dir()
+    assert (tmp_path / "plots" / "n_3_no_bernal").is_dir()
+
+
+def test_run_several_configs_validates_all_first(config, tmp_path):
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[hamiltonian]\nn = 0\n")
+    result = invoke("run", config, bad)
+    assert result.exit_code == 1
+    assert not (tmp_path / "plots").exists()  # nothing ran
+
+
+def test_run_needs_a_config():
+    assert invoke("run").exit_code == 2
