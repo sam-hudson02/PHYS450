@@ -12,7 +12,7 @@ def get_axes(ax: Axes | None, figsize: tuple[float, float]) -> tuple[Figure, Axe
     """Return (figure, ax) for ax, or a new standalone Figure with one Axes."""
     if ax is not None:
         return ax.figure, ax
-    fig = Figure(figsize=figsize)
+    fig = Figure(figsize=figsize, layout="constrained")
     return fig, fig.add_subplot()
 
 

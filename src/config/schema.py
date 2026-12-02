@@ -163,7 +163,8 @@ class TrigWarpConfig:
 @dataclass
 class OutputConfig:
     dir: str = "./plots"
-    dpi: int = 300
+    dpi: int = 300  # raster resolution; also used for rasterised layers in pdf/svg
+    format: Literal["png", "pdf", "svg"] = "png"
 
     def validate(self, path: str) -> None:
         _positive(path, "dpi", self.dpi)

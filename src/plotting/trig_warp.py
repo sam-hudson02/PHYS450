@@ -3,8 +3,20 @@
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 
 from plotting.common import PLOTS_DIR, get_axes
+from plotting.style import (
+    FONT,
+    INK,
+    SEQUENTIAL,
+    SINGLE_COLUMN_TALL,
+    SURFACE,
+    annotate,
+    field_label,
+    style_axes,
+    styled,
+)
 from results import TrigWarp
 
 
@@ -28,25 +40,32 @@ def find_local_extrema(z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.argwhere(is_min) + 1, np.argwhere(is_max) + 1
 
 
-def _trig_warp_levels() -> tuple[list[float], list[float]]:
-    label_levels = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
-    # sub levels 0.02, 0.04, 0.06, 0.08, 0.12, 0.14, ...
-    sub_levels = [0.001]
-    for i in range(0, 10):
-        base = i / 10
-        for k in range(1, 5):
-            sub_levels.append(base + k * 0.02)
-    return label_levels, sub_levels
+def _levels(z: np.ndarray, step: float, offset: float = 0.0) -> np.ndarray:
+    """Contour levels at offset + k * step inside the data range."""
+    lo = np.ceil((z.min() - offset) / step) * step + offset
+    return np.arange(lo, z.max(), step)
 
 
+@styled
 def plot_trig_warp(tw: TrigWarp, ax: Axes | None = None) -> Figure:
-    """Contour plot of one band over (q_x, q_y), with local extrema marked."""
-    fig, ax = get_axes(ax, (8, 6))
+    """
+    Isoenergy contours of one band over (q_x, q_y), in units of gamma_1.
+    Thin contours every 0.05, labelled contours every 0.2; local minima
+    marked with downward triangles, maxima with upward ones.
+    """
+    fig, ax = get_axes(ax, SINGLE_COLUMN_TALL)
     QX, QY = np.meshgrid(tw.qx, tw.qy, indexing="ij")
-    Z = tw.energies[:, :, tw.band_index]
-    label_levels, sub_levels = _trig_warp_levels()
+    Z = tw.energies[:, :, tw.band_index] / tw.info.gamma_1
 
-    # minima as down triangles, maxima as up triangles
+    filled = ax.contourf(QX, QY, Z, levels=128, cmap=SEQUENTIAL)
+    filled.set_rasterized(True)  # keeps vector output small
+    ax.contour(QX, QY, Z, levels=_levels(Z, 0.05), colors=INK, linewidths=0.3,
+               alpha=0.45)
+    labelled = ax.contour(QX, QY, Z, levels=_levels(Z, 0.2), colors=INK,
+                          linewidths=0.7)
+    for text in ax.clabel(labelled, inline=True, fontsize=7, fmt="%.1f"):
+        text.set_fontfamily(FONT)
+
     minima, maxima = find_local_extrema(Z)
     for idx, marker in ((minima, "v"), (maxima, "^")):
         if len(idx):
@@ -55,22 +74,29 @@ def plot_trig_warp(tw: TrigWarp, ax: Axes | None = None) -> Figure:
                 QY[idx[:, 0], idx[:, 1]],
                 ls="none",
                 marker=marker,
-                color="black",
                 markersize=5,
+                color=INK,
+                markeredgecolor=SURFACE,
+                markeredgewidth=0.6,
+                zorder=5,
             )
 
-    cf = ax.contourf(QX, QY, Z, levels=400, cmap="viridis")
-    ax.contour(QX, QY, Z, levels=sub_levels, colors="black", linewidths=0.5)
-    cs_l = ax.contour(QX, QY, Z, levels=label_levels, colors="black", linewidths=1)
-    ax.clabel(cs_l, inline=True, fontsize=8, fmt="%.1f")
-    fig.colorbar(cf, ax=ax, label=r"$\epsilon$")
+    bar = fig.colorbar(filled, ax=ax, fraction=0.05, pad=0.03)
+    bar.set_label(r"$\varepsilon / \gamma_1$")
+    bar.locator = MaxNLocator(nbins=5)
+    bar.update_ticks()
+    bar.ax.minorticks_off()
+    style_axes(bar.ax, minor=False)
+    bar.ax.tick_params(top=False, left=False, right=True, direction="out")
+    bar.outline.set_linewidth(0.6)
 
     ax.set_xlabel(r"$q_x / q_c$")
     ax.set_ylabel(r"$q_y / q_c$")
-    ax.set_title(f"Bx={tw.info.bx} T")
-    ax.grid(False)
+    ax.set_aspect("equal")
+    style_axes(ax)
+    annotate(ax, field_label(tw.info), loc="upper left")
     return fig
 
 
-def trig_warp_path(tw: TrigWarp, root: str = PLOTS_DIR) -> str:
-    return f"{root}/{tw.info.file_label}/trig_warp/trig_warp_Bx{tw.info.bx}.png"
+def trig_warp_path(tw: TrigWarp, root: str = PLOTS_DIR, ext: str = "png") -> str:
+    return f"{root}/{tw.info.file_label}/trig_warp/trig_warp_Bx{tw.info.bx}.{ext}"
