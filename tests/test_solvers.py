@@ -144,3 +144,35 @@ def test_solver_tracks_hamiltonian_updates():
     solver = Solver(ham)
     ham.update_q(Q)
     np.testing.assert_allclose(solver.evals(), np.linalg.eigvalsh(ham.matrix()))
+
+
+# --- Batched eigenvalues -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"mag": MAG, "onsite": 0.03},
+        {"mag": MAG, "extra_hop": True, "bernal_fault": True, "bernal_layer": 2},
+        {"disorder_type": DisorderType.BOTH, "disorder_strength": 0.1},
+    ],
+)
+def test_evals_at_matches_single_q(kwargs):
+    ham = Hamiltonian(n=6, **kwargs)
+    solver = Solver(ham)
+    rng = np.random.default_rng(0)
+    qs = rng.uniform(-2, 2, size=(5, 2)) * ham.qc
+    batched = solver.evals_at(qs[:, 0], qs[:, 1], chunk=2)
+    for q, evals in zip(qs, batched):
+        ham.update_q(q)
+        np.testing.assert_allclose(evals, solver.evals(), atol=1e-12)
+
+
+def test_evals_at_keeps_shape_and_q():
+    ham = Hamiltonian(n=4, q=Q)
+    qx, qy = np.meshgrid(np.linspace(0, 1e8, 3), np.linspace(0, 1e8, 5))
+    evals = Solver(ham).evals_at(qx, qy)
+    assert evals.shape == (5, 3, 8)
+    np.testing.assert_array_equal(ham.q, Q)
+    np.testing.assert_allclose(ham.matrix(), Hamiltonian(n=4, q=Q).matrix())
