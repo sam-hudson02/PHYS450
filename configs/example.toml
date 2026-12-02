@@ -61,3 +61,5 @@ end = 0
 #
 # [trig_warp]
 # band_index = 20
+# points = 500         # grid points per q axis
+# max_q_qc = 1.5

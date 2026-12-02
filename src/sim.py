@@ -208,9 +208,15 @@ class Simulation:
         vecs, energies = Solver(ham).zero_energy_states(start, end)
         return States(info=RunInfo.from_ham(ham), vecs=vecs, energies=energies)
 
-    def trig_warp(self, ham: Hamiltonian, band_index: int | None = None) -> TrigWarp:
-        qxs = np.linspace(-1.5 * self.ham.qc, 1.5 * self.ham.qc, 500)
-        qys = np.linspace(-1.5 * self.ham.qc, 1.5 * self.ham.qc, 500)
+    def trig_warp(
+        self,
+        ham: Hamiltonian,
+        band_index: int | None = None,
+        points: int = 500,
+        max_q_qc: float = 1.5,
+    ) -> TrigWarp:
+        qxs = np.linspace(-max_q_qc * self.ham.qc, max_q_qc * self.ham.qc, points)
+        qys = np.linspace(-max_q_qc * self.ham.qc, max_q_qc * self.ham.qc, points)
         energies = np.zeros((len(qxs), len(qys), 2 * self.ham.n))
         solver = Solver(ham)
         for i, qx in enumerate(qxs):

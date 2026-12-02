@@ -1,0 +1,14 @@
+# Energy gap against onsite and hopping disorder strength, at several fields.
+# Was egap() in the old main.py.
+
+[hamiltonian]
+n = 20
+onsite = 0.0381
+bernal_layer = 7
+
+[sweep]
+bx = [0, 50, 100, 150, 200]
+
+[energy_gap]
+max_disorder_strength = 0.01
+samples = 1000
