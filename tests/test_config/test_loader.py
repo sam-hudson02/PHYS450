@@ -127,6 +127,7 @@ def test_unknown_table():
         ("[evals_comparison]\nmax_disorder_strength = -1", "evals_comparison.max_disorder_strength"),
         ("[hamiltonian]\nn = 4\n[trig_warp]\nband_index = 8", "trig_warp.band_index: must be in [0, 7]"),
         ("[trig_warp]\nband_index = -1", "trig_warp.band_index: must be in"),
+        ("[trig_warp]\npoints = 2", "trig_warp.points: must be at least 3"),
     ],
 )
 def test_value_errors_name_the_key(text, expected):

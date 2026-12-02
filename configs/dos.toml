@@ -1,0 +1,17 @@
+# Disorder-averaged density of states with a Bernal fault at 50 T.
+# Was dos() in the old main.py.
+
+[hamiltonian]
+n = 20
+onsite = 0.0381
+mag = [50, 0]
+bernal_layer = 7
+
+[disorder]
+type = "onsite"
+strength = 0.1
+
+[dos]
+energy_range = 1.0
+steps = 500
+r = 10

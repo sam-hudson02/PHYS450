@@ -1,0 +1,10 @@
+# Band structure of pristine 20-layer RMG at B_x = 25 T.
+# Was band_structure() in the old main.py.
+
+[hamiltonian]
+n = 20
+mag = [25, 0]
+
+[band_structure]
+samples = 400
+hitrate = 1

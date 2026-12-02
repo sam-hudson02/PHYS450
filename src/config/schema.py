@@ -151,9 +151,13 @@ class EvalsComparisonConfig:
 @dataclass
 class TrigWarpConfig:
     band_index: int | None = None  # defaults to n, the lowest positive band
+    points: int = 500  # grid points per q axis
+    max_q_qc: float = 1.5  # grid half-width
 
     def validate(self, path: str) -> None:
-        pass
+        if self.points < 3:
+            raise ConfigError(f"{path}.points: must be at least 3, got {self.points}")
+        _positive(path, "max_q_qc", self.max_q_qc)
 
 
 @dataclass

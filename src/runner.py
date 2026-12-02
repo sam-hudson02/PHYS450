@@ -1,0 +1,126 @@
+"""Run the calculations a Config asks for and save their plots.
+
+For every B_x in the sweep and every calculation table present in the
+config: build the Hamiltonian, compute, plot, save. Each calculation gets a
+fresh Hamiltonian, because some calculations change it as they go
+(e.g. energy_gap switches the disorder type) and that must not leak into
+the next one. With disorder.seed set, every fresh Hamiltonian draws the
+same disorder.
+"""
+
+from collections.abc import Callable, Iterable
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+from matplotlib.figure import Figure
+
+import plotting
+from config import CALCULATIONS, Config, dumps, make_hamiltonian, resolve_bx
+from ham import Hamiltonian
+from sim import Simulation
+
+# A step computes one calculation and returns (figure, path relative to root).
+Step = Callable[[Simulation, Hamiltonian, object, str], tuple[Figure, str]]
+
+
+def _band_structure(sim, ham, c, root):
+    bands = sim.band_structure(samples=c.samples, max_qx_qc=c.max_qx_qc)
+    fig = plotting.plot_band_structure(bands, hitrate=c.hitrate, band_index=c.band_index)
+    return fig, plotting.band_structure_path(bands, root)
+
+
+def _energy_gap(sim, ham, c, root):
+    sweep = sim.eg_disorder(max_disorder_strength=c.max_disorder_strength, samples=c.samples)
+    return plotting.plot_energy_gap(sweep), plotting.energy_gap_path(sweep, root)
+
+
+def _dos(sim, ham, c, root):
+    result = sim.dos(
+        energy_range=c.energy_range,
+        steps=c.steps,
+        r=c.r,
+        max_q_qc=c.max_q_qc,
+        q_steps=c.q_steps,
+        broadening=c.broadening,
+    )
+    return plotting.plot_dos(result), plotting.dos_path(result, root)
+
+
+def _prob_edge(sim, ham, c, root):
+    states = sim.prob_edge(ham, start=c.start, end=c.end)
+    return plotting.plot_multi_prob_dist(states), plotting.multi_prob_dist_path(states, root)
+
+
+def _evals_comparison(sim, ham, c, root):
+    cmp = sim.compare_evals(
+        max_disorder_strength=c.max_disorder_strength, samples=c.samples, passes=c.passes
+    )
+    return plotting.plot_evals_comparison(cmp), plotting.evals_comparison_path(cmp, root)
+
+
+def _trig_warp(sim, ham, c, root):
+    tw = sim.trig_warp(ham, band_index=c.band_index, points=c.points, max_q_qc=c.max_q_qc)
+    return plotting.plot_trig_warp(tw), plotting.trig_warp_path(tw, root)
+
+
+STEPS: dict[str, Step] = {
+    "band_structure": _band_structure,
+    "energy_gap": _energy_gap,
+    "dos": _dos,
+    "prob_edge": _prob_edge,
+    "evals_comparison": _evals_comparison,
+    "trig_warp": _trig_warp,
+}
+assert tuple(STEPS) == CALCULATIONS
+
+
+def run(
+    cfg: Config,
+    only: Iterable[str] | None = None,
+    log: Callable[[str], None] = print,
+) -> list[Path]:
+    """
+    Run the calculations in cfg and save their plots under cfg.output.dir.
+
+    Args:
+        cfg: Validated config.
+        only: Run just these calculations (names from CALCULATIONS). Their
+            tables must be present in cfg. Default: every table present.
+        log: Called with one line per step.
+    Returns:
+        Paths written: the plots, then a copy of the config used.
+    """
+    names = list(only) if only is not None else cfg.calculations
+    for name in names:
+        if name not in STEPS:
+            raise ValueError(f"unknown calculation {name!r}")
+        if getattr(cfg, name) is None:
+            raise ValueError(f"calculation {name!r} has no [{name}] table in the config")
+    if not names:
+        log("Nothing to run: the config has no calculation tables.")
+        return []
+
+    root = cfg.output.dir
+    by = cfg.hamiltonian.mag[1]
+    bx_values = resolve_bx(cfg, make_hamiltonian(cfg))
+    written = []
+    for bx in bx_values:
+        for name in names:
+            log(f"B_x = {bx:.2f} T: {name}")
+            ham = make_hamiltonian(cfg)
+            ham.update_mag(np.array([bx, by]))
+            fig, path = STEPS[name](Simulation(ham), ham, getattr(cfg, name), root)
+            written.append(Path(plotting.save_figure(fig, path, dpi=cfg.output.dpi)))
+
+    written.append(save_config(cfg, Path(root) / "configs"))
+    return written
+
+
+def save_config(cfg: Config, folder: Path) -> Path:
+    """Write cfg as TOML to folder/<timestamp>.toml and return the path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    path = folder / f"{stamp}.toml"
+    path.write_text(dumps(cfg))
+    return path

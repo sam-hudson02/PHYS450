@@ -30,7 +30,6 @@ class Hamiltonian:
         extra_hop: bool = False,
         mag_dep: bool = True,
     ):
-        print(f"q: {q}")
         self.q = q
         self.n = n
         self.d = d
