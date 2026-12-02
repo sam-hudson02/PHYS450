@@ -1,0 +1,15 @@
+# Fig. 16 (a, b): DOS, N = 20, fault between layers 6 and 7, no disorder,
+# at 0 T and 50 T.
+[hamiltonian]
+n = 20
+bernal_layer = 6
+
+[sweep]
+bx = [0, 50]
+
+[output]
+dir = "./plots/fig16"
+
+[dos]
+energy_range = 1.0
+steps = 500

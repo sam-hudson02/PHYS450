@@ -1,0 +1,16 @@
+# Fig. 19, left column (a, c, e): isoenergy contours of the lowest conduction band,
+# N = 20, with gamma_3 and gamma_4 (mag_dep = false), at 25, 100 and 200 T.
+[hamiltonian]
+n = 20
+extra_hop = true
+mag_dep = false
+
+[sweep]
+bx = [25, 100, 200]
+
+[output]
+dir = "./plots/fig19/no_field_dependence"
+
+[trig_warp]
+points = 500
+max_q_qc = 1.5

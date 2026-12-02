@@ -1,0 +1,21 @@
+# Fig. 14: states above the fault, N = 50, fault between layers 15 and 16,
+# at the soliton threshold (43.94 T), the collision threshold (126.66 T)
+# and 200 T.
+[hamiltonian]
+n = 50
+bernal_layer = 15
+
+[sweep]
+bx = ["soliton_threshold", "soliton_collision_threshold", 200]
+
+[output]
+dir = "./plots/fig14"
+
+[band_structure]
+samples = 400
+hitrate = 1
+band_index = [0]
+
+[prob_edge]
+start = 0
+end = 0

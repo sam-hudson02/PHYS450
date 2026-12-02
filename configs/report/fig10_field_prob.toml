@@ -1,0 +1,14 @@
+# Fig. 10: zero-energy probability densities, N = 50, no fault, at the
+# soliton threshold (43.94 T, a) and 100 T (b).
+[hamiltonian]
+n = 50
+
+[sweep]
+bx = ["soliton_threshold", 100]
+
+[output]
+dir = "./plots/fig10"
+
+[prob_edge]
+start = 0
+end = 0

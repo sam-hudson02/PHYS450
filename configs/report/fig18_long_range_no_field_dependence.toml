@@ -1,0 +1,16 @@
+# Fig. 18, left column (a, c, e): band structure, N = 20, with gamma_3 and gamma_4
+# (mag_dep = false), at 50, 150 and 200 T.
+[hamiltonian]
+n = 20
+extra_hop = true
+mag_dep = false
+
+[sweep]
+bx = [50, 150, 200]
+
+[output]
+dir = "./plots/fig18/no_field_dependence"
+
+[band_structure]
+samples = 400
+hitrate = 1

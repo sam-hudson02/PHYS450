@@ -1,0 +1,20 @@
+# Fig. 15: solitons meeting at the centre, N = 50, fault between layers 15
+# and 16, at the zero-energy threshold (2197.18 T).
+[hamiltonian]
+n = 50
+bernal_layer = 15
+
+[sweep]
+bx = ["zero_energy_threshold"]
+
+[output]
+dir = "./plots/fig15"
+
+[band_structure]
+samples = 400
+hitrate = 1
+band_index = [0]
+
+[prob_edge]
+start = 0
+end = 0

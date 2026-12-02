@@ -1,0 +1,21 @@
+# Fig. 12: states below the fault, N = 50, fault between layers 15 and 16,
+# at 25 T, the soliton threshold (43.94 T) and 75 T. These are the second
+# pair from zero energy.
+[hamiltonian]
+n = 50
+bernal_layer = 15
+
+[sweep]
+bx = [25, "soliton_threshold", 75]
+
+[output]
+dir = "./plots/fig12"
+
+[band_structure]
+samples = 400
+hitrate = 1
+band_index = [1]
+
+[prob_edge]
+start = 1
+end = 1

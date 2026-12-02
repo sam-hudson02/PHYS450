@@ -1,0 +1,19 @@
+# Fig. 16 (d): DOS averaged over 10 realisations of onsite disorder,
+# delta = 10 meV, N = 20, fault between layers 6 and 7, at 50 T.
+[hamiltonian]
+n = 20
+bernal_layer = 6
+mag = [50, 0]
+
+[disorder]
+type = "onsite"
+strength = 0.01
+seed = 0
+
+[output]
+dir = "./plots/fig16"
+
+[dos]
+energy_range = 1.0
+steps = 500
+r = 10

@@ -113,3 +113,19 @@ def test_prob_edge_resets_q_and_uses_given_hamiltonian():
     assert states.info.n == 4
     assert states.info.bx == 30.0
     assert states.vecs[0].shape == (8,)
+
+
+# --- Trigonal warping ----------------------------------------------------
+
+
+def test_trig_warp_matches_point_by_point():
+    ham = Hamiltonian(n=4, extra_hop=True, mag=np.array([40.0, 0.0]))
+    tw = Simulation(ham).trig_warp(ham, points=5, max_q_qc=1.0)
+    qs = np.linspace(-ham.qc, ham.qc, 5)
+    solver = Solver(ham)
+    for i, qx in enumerate(qs):
+        for j, qy in enumerate(qs):
+            ham.update_q(np.array([qx, qy]))
+            np.testing.assert_allclose(tw.energies[i, j], solver.evals(), atol=1e-12)
+    np.testing.assert_allclose(tw.qx, np.linspace(-1, 1, 5))
+    assert tw.band_index == 4

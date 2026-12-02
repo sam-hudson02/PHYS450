@@ -1,0 +1,20 @@
+# Fig. 17: energy gap at K against disorder strength, N = 20, fault between
+# layers 6 and 7, staggered onsite energy gamma_1 / 10 (gap 76.2 meV at
+# zero disorder), at 0, 50, 150 and 200 T.
+[hamiltonian]
+n = 20
+bernal_layer = 6
+onsite = 0.0381
+
+[disorder]
+seed = 0
+
+[sweep]
+bx = [0, 50, 150, 200]
+
+[output]
+dir = "./plots/fig17"
+
+[energy_gap]
+max_disorder_strength = 0.01
+samples = 1000

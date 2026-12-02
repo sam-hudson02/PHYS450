@@ -1,0 +1,20 @@
+# Fig. 13: soliton reaching the fault from below, N = 50, fault between
+# layers 15 and 16, at 113.33 T (collision field to z_m) and 125 T.
+[hamiltonian]
+n = 50
+bernal_layer = 15
+
+[sweep]
+bx = [113.33, 125]
+
+[output]
+dir = "./plots/fig13"
+
+[band_structure]
+samples = 400
+hitrate = 1
+band_index = [1]
+
+[prob_edge]
+start = 1
+end = 1

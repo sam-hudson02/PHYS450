@@ -1,0 +1,11 @@
+# Fig. 8: band structure, N = 20, Bernal fault between layers 7 and 8.
+[hamiltonian]
+n = 20
+bernal_layer = 7
+
+[output]
+dir = "./plots/fig08"
+
+[band_structure]
+samples = 400
+hitrate = 1

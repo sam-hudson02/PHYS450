@@ -1,0 +1,15 @@
+# Fig. 11: band structure, N = 20, fault between layers 5 and 6, at
+# 0, 25, 50 and 100 T.
+[hamiltonian]
+n = 20
+bernal_layer = 5
+
+[sweep]
+bx = [0, 25, 50, 100]
+
+[output]
+dir = "./plots/fig11"
+
+[band_structure]
+samples = 400
+hitrate = 1

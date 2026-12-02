@@ -1,0 +1,13 @@
+# Fig. 9: band structure, N = 50, no fault, at 0 T (a) and 25 T (b).
+[hamiltonian]
+n = 50
+
+[sweep]
+bx = [0, 25]
+
+[output]
+dir = "./plots/fig09"
+
+[band_structure]
+samples = 400
+hitrate = 1
