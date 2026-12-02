@@ -1,6 +1,7 @@
 """Command-line interface.
 
     uv run python src/main.py run configs/example.toml
+    uv run python src/main.py run configs/report/*.toml
     uv run python src/main.py run configs/example.toml --only dos --set dos.r=10
     uv run python src/main.py dos configs/example.toml --out results/
     uv run python src/main.py check configs/example.toml
@@ -78,7 +79,13 @@ def cli() -> None:
 
 
 @cli.command()
-@config_argument
+@click.argument(
+    "config_paths",
+    metavar="CONFIG...",
+    nargs=-1,
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+)
 @click.option(
     "--only",
     multiple=True,
@@ -87,10 +94,18 @@ def cli() -> None:
 )
 @set_option
 @out_option
-def run(config_path, only, overrides, out):
-    """Run every calculation in CONFIG over its B_x sweep and save the plots."""
-    cfg = _load(config_path, overrides, out)
-    _run(cfg, [n.replace("-", "_") for n in only] or None)
+def run(config_paths, only, overrides, out):
+    """
+    Run every calculation in each CONFIG over its B_x sweep and save the plots.
+
+    Several configs run one after another, e.g. configs/report/*.toml.
+    --set and --out apply to every config.
+    """
+    configs = [_load(path, overrides, out) for path in config_paths]  # fail early
+    for path, cfg in zip(config_paths, configs):
+        if len(configs) > 1:
+            click.echo(f"== {path}")
+        _run(cfg, [n.replace("-", "_") for n in only] or None)
 
 
 def _make_single(name: str) -> click.Command:
