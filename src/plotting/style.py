@@ -167,16 +167,28 @@ def annotate(ax: Axes, text: str, loc: str = "upper right") -> None:
 
 
 def label_panels(axes: Iterable[Axes], labels: str = "abcdefghij") -> None:
-    """Mark panels (a), (b), ... in the top-left corner, outside the frame."""
+    """
+    Mark panels (a), (b), ... above the top-left corner of each frame.
+
+    The letter's left edge sits on the left edge of the panel's y-axis
+    label, so it lines up with the outermost text of its panel, and its
+    baseline sits just above the frame, so letters in one row share a
+    baseline. Positions resolve at draw time, after layout.
+    """
     for ax, letter in zip(axes, labels):
-        ax.text(
-            -0.02,
-            1.02,
+        # x from the y-label's bounding box, y in axes fraction. Without a
+        # y-label, fall back to a fixed offset left of the frame.
+        x_coords = ax.yaxis.label if ax.get_ylabel() else "axes fraction"
+        ax.annotate(
             f"({letter})",
-            transform=ax.transAxes,
-            ha="right",
+            xy=(0 if ax.get_ylabel() else -0.12, 1),
+            xycoords=(x_coords, "axes fraction"),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="left",
             va="bottom",
             fontsize=FONT_SIZE + 1,
             fontfamily=FONT,
             color=INK,
+            annotation_clip=False,
         )
