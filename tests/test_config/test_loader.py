@@ -121,6 +121,7 @@ def test_unknown_table():
         ("[band_structure]\nhitrate = 0", "band_structure.hitrate: must be positive"),
         ("[prob_edge]\nstart = 2\nend = 1", "prob_edge.end: must be >= start"),
         ("[output]\ndpi = 0", "output.dpi: must be positive"),
+        ("[output]\nformat = 'jpg'", "output.format: expected one of 'png', 'pdf', 'svg'"),
         ("[sweep]\nbx = ['nope']", "sweep.bx[0]: unknown name 'nope'"),
         ("[band_structure]\nband_index = [0, -1]", "band_structure.band_index[1]: must be >= 0"),
         ("[energy_gap]\nmax_disorder_strength = -1", "energy_gap.max_disorder_strength: must be >= 0"),

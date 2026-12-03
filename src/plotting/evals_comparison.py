@@ -5,23 +5,45 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 from plotting.common import PLOTS_DIR, get_axes
+from plotting.style import (
+    SERIES,
+    SINGLE_COLUMN,
+    annotate,
+    field_label,
+    style_axes,
+    styled,
+    zero_line,
+)
 from results import EvalsComparison
 
 
+@styled
 def plot_evals_comparison(cmp: EvalsComparison, ax: Axes | None = None) -> Figure:
-    """Scatter every eigenvalue (in units of gamma_1) at its disorder strength."""
-    fig, ax = get_axes(ax, (8, 6))
+    """
+    Every eigenvalue from every disorder realisation, in units of gamma_1,
+    at its disorder strength in meV.
+    """
+    fig, ax = get_axes(ax, SINGLE_COLUMN)
     for ds, evals in zip(cmp.disorder_strengths, cmp.evals):
         evals = np.asarray(evals)
-        ax.scatter([ds] * len(evals), evals / cmp.info.gamma_1, color="red", s=1, alpha=0.5)
-    ax.set_xlabel("Disorder Strength (meV)")
-    ax.set_ylabel("Eigenvalues (eV)")
-    ax.set_title(
-        f"Eigenvalues vs Disorder Strength\nMagnetic Field: Bx={cmp.info.bx} T, By={cmp.info.by} T"
-    )
-    ax.grid(False)
+        points = ax.scatter(
+            np.full(len(evals), ds * 1e3),
+            evals / cmp.info.gamma_1,
+            color=SERIES[0],
+            s=1.5,
+            alpha=0.35,
+            lw=0,
+        )
+        points.set_rasterized(True)  # thousands of points: keep vector output small
+    zero_line(ax)
+    ax.set_xlabel(r"Disorder strength $\delta$ (meV)")
+    ax.set_ylabel(r"$\varepsilon / \gamma_1$")
+    style_axes(ax)
+    annotate(ax, field_label(cmp.info))
     return fig
 
 
-def evals_comparison_path(cmp: EvalsComparison, root: str = PLOTS_DIR) -> str:
-    return f"{root}/evals_comparison/evals_Bx{cmp.info.bx}_N{cmp.info.n}.png"
+def evals_comparison_path(
+    cmp: EvalsComparison, root: str = PLOTS_DIR, ext: str = "png"
+) -> str:
+    return f"{root}/evals_comparison/evals_Bx{cmp.info.bx}_N{cmp.info.n}.{ext}"

@@ -20,22 +20,23 @@ from config import CALCULATIONS, Config, dumps, make_hamiltonian, resolve_bx
 from ham import Hamiltonian
 from sim import Simulation
 
-# A step computes one calculation and returns (figure, path relative to root).
-Step = Callable[[Simulation, Hamiltonian, object, str], tuple[Figure, str]]
+# A step computes one calculation and returns (figure, output path); ext is the
+# file format from output.format.
+Step = Callable[[Simulation, Hamiltonian, object, str, str], tuple[Figure, str]]
 
 
-def _band_structure(sim, ham, c, root):
+def _band_structure(sim, ham, c, root, ext):
     bands = sim.band_structure(samples=c.samples, max_qx_qc=c.max_qx_qc)
     fig = plotting.plot_band_structure(bands, hitrate=c.hitrate, band_index=c.band_index)
-    return fig, plotting.band_structure_path(bands, root)
+    return fig, plotting.band_structure_path(bands, root, ext)
 
 
-def _energy_gap(sim, ham, c, root):
+def _energy_gap(sim, ham, c, root, ext):
     sweep = sim.eg_disorder(max_disorder_strength=c.max_disorder_strength, samples=c.samples)
-    return plotting.plot_energy_gap(sweep), plotting.energy_gap_path(sweep, root)
+    return plotting.plot_energy_gap(sweep), plotting.energy_gap_path(sweep, root, ext)
 
 
-def _dos(sim, ham, c, root):
+def _dos(sim, ham, c, root, ext):
     result = sim.dos(
         energy_range=c.energy_range,
         steps=c.steps,
@@ -44,24 +45,26 @@ def _dos(sim, ham, c, root):
         q_steps=c.q_steps,
         broadening=c.broadening,
     )
-    return plotting.plot_dos(result), plotting.dos_path(result, root)
+    return plotting.plot_dos(result), plotting.dos_path(result, root, ext)
 
 
-def _prob_edge(sim, ham, c, root):
+def _prob_edge(sim, ham, c, root, ext):
     states = sim.prob_edge(ham, start=c.start, end=c.end)
-    return plotting.plot_multi_prob_dist(states), plotting.multi_prob_dist_path(states, root)
+    path = plotting.multi_prob_dist_path(states, root, ext)
+    return plotting.plot_multi_prob_dist(states), path
 
 
-def _evals_comparison(sim, ham, c, root):
+def _evals_comparison(sim, ham, c, root, ext):
     cmp = sim.compare_evals(
         max_disorder_strength=c.max_disorder_strength, samples=c.samples, passes=c.passes
     )
-    return plotting.plot_evals_comparison(cmp), plotting.evals_comparison_path(cmp, root)
+    path = plotting.evals_comparison_path(cmp, root, ext)
+    return plotting.plot_evals_comparison(cmp), path
 
 
-def _trig_warp(sim, ham, c, root):
+def _trig_warp(sim, ham, c, root, ext):
     tw = sim.trig_warp(ham, band_index=c.band_index, points=c.points, max_q_qc=c.max_q_qc)
-    return plotting.plot_trig_warp(tw), plotting.trig_warp_path(tw, root)
+    return plotting.plot_trig_warp(tw), plotting.trig_warp_path(tw, root, ext)
 
 
 STEPS: dict[str, Step] = {
@@ -110,7 +113,9 @@ def run(
             log(f"B_x = {bx:.2f} T: {name}")
             ham = make_hamiltonian(cfg)
             ham.update_mag(np.array([bx, by]))
-            fig, path = STEPS[name](Simulation(ham), ham, getattr(cfg, name), root)
+            fig, path = STEPS[name](
+                Simulation(ham), ham, getattr(cfg, name), root, cfg.output.format
+            )
             written.append(Path(plotting.save_figure(fig, path, dpi=cfg.output.dpi)))
 
     written.append(save_config(cfg, Path(root) / "configs"))

@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 from matplotlib.image import imread
 
 import plotting
+from plotting.style import FONT, NEUTRAL, SERIES, format_number, sci
 from ham import DisorderType, Hamiltonian
 from results import (
     BandStructure,
@@ -41,7 +42,11 @@ def make_bands(info=None, samples=5) -> BandStructure:
 
 
 def blue_lines(ax):
-    return [line for line in ax.get_lines() if line.get_color() == "blue"]
+    return [line for line in ax.get_lines() if line.get_color() == SERIES[0]]
+
+
+def annotations(ax):
+    return [t.get_text() for t in ax.texts]
 
 
 # --- Common behaviour ----------------------------------------------------
@@ -165,9 +170,10 @@ def test_band_structure_default_highlight_with_bernal():
 
 def test_band_structure_labels_and_limits():
     ax = plotting.plot_band_structure(make_bands(make_info(bx=25))).axes[0]
-    assert ax.get_title() == "$B_x = 25.00$T"
+    assert ax.get_title() == ""
+    assert r"$B_x = 25\,\mathrm{T}$" in annotations(ax)
     assert ax.get_xlabel() == r"$q_x / q_c$"
-    assert ax.get_ylabel() == r"$\epsilon / \gamma_1$"
+    assert ax.get_ylabel() == r"$\varepsilon / \gamma_1$"
     assert ax.get_xlim() == (0, 1.5)
     assert ax.get_ylim() == (-2, 2)
 
@@ -193,9 +199,11 @@ def test_energy_gap_plots_both_disorder_types_in_mev():
     np.testing.assert_allclose(hopping.lines[0].get_ydata(), [4, 5, 6])
     assert onsite.lines[0].get_marker() == "^"
     assert hopping.lines[0].get_marker() == "o"
+    assert onsite.lines[0].get_color() == SERIES[0]
+    assert hopping.lines[0].get_color() == SERIES[1]
     labels = ax.get_legend_handles_labels()[1]
-    assert labels == ["Onsite Disorder", "Hopping Disorder"]
-    assert "N=6" in ax.get_title()
+    assert labels == ["On-site disorder", "Hopping disorder"]
+    assert r"$B_x = 50\,\mathrm{T}$" in annotations(ax)
 
 
 # --- Wavefunctions -------------------------------------------------------
@@ -237,10 +245,7 @@ def test_multi_prob_dist_stacks_states():
     # second state sits on top of the first
     np.testing.assert_allclose([p.get_y() for p in second.patches], 0.04)
     labels = ax.get_legend_handles_labels()[1]
-    assert labels == [
-        r"$\epsilon / \gamma_1$ = 1.00e-01",
-        r"$\epsilon / \gamma_1$ = -1.00e-01",
-    ]
+    assert labels == [r"$\varepsilon/\gamma_1 = 0.1$", r"$\varepsilon/\gamma_1 = -0.1$"]
 
 
 # --- Density of states ---------------------------------------------------
@@ -269,9 +274,10 @@ def test_evals_comparison_scatter_positions():
     )
     ax = plotting.plot_evals_comparison(cmp).axes[0]
     first, second = ax.collections
+    # x in meV, y in units of gamma_1
     np.testing.assert_allclose(first.get_offsets(), [[0.0, -1.0], [0.0, 1.0]])
     np.testing.assert_allclose(
-        second.get_offsets(), [[0.2, -2.0], [0.2, 0.0], [0.2, 2.0]]
+        second.get_offsets(), [[200.0, -2.0], [200.0, 0.0], [200.0, 2.0]]
     )
 
 
@@ -428,3 +434,81 @@ def test_simulation_edge_states_result():
     np.testing.assert_allclose(states.energies, 0, atol=1e-12)
     fig = plotting.plot_multi_prob_dist(states)
     assert len(fig.axes[0].containers) == 2
+
+
+# --- House style ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", list(all_plots()))
+def test_plot_uses_house_font_even_on_callers_axes(name):
+    fig = Figure()
+    ax = fig.add_subplot()  # made outside the style context
+    all_plots()[name](ax=ax)
+    for text in (ax.xaxis.label, ax.yaxis.label, *ax.get_xticklabels()):
+        assert text.get_fontfamily() == [FONT]
+
+
+@pytest.mark.parametrize("name", list(all_plots()))
+def test_plot_has_no_title_and_labels_the_field(name):
+    if name in ("psi", "prob_dist"):
+        pytest.skip("single-state plots take a RunInfo; covered below")
+    ax = all_plots()[name]().axes[0]
+    assert ax.get_title() == ""
+    assert any(t.startswith("$B_x") for t in annotations(ax))
+
+
+def test_field_label_includes_by_only_when_set():
+    psi = np.ones(2 * N) / np.sqrt(2 * N)
+    ax = plotting.plot_prob_dist(psi, make_info(bx=10, by=0)).axes[0]
+    assert annotations(ax) == [r"$B_x = 10\,\mathrm{T}$"]
+    ax = plotting.plot_prob_dist(psi, make_info(bx=10, by=2.5)).axes[0]
+    assert annotations(ax) == [r"$B_x = 10\,\mathrm{T}$, $B_y = 2.5\,\mathrm{T}$"]
+
+
+def test_bulk_bands_are_neutral():
+    ax = plotting.plot_band_structure(make_bands(), hitrate=1).axes[0]
+    data_lines = ax.get_lines()[:-1]  # last line is the zero reference
+    assert {line.get_color() for line in data_lines} == {NEUTRAL}
+
+
+def test_label_panels():
+    fig = Figure()
+    axes = fig.subplots(1, 3)
+    plotting.label_panels(axes)
+    assert [ax.texts[0].get_text() for ax in axes] == ["(a)", "(b)", "(c)"]
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [(50.0, "50"), (43.94, "43.94"), (2197.18, "2197.18"), (0.0, "0"), (-0.001, "0")],
+)
+def test_format_number(value, expected):
+    assert format_number(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (6.14e-4, r"6.14\times10^{-4}"),
+        (-1.96e-8, r"-1.96\times10^{-8}"),
+        (0.1, "0.1"),
+        (0.588, "0.588"),
+        (0.0, "0"),
+        (12345.0, r"1.23\times10^{4}"),
+    ],
+)
+def test_sci(value, expected):
+    assert sci(value) == expected
+
+
+@pytest.mark.parametrize("ext", ["pdf", "svg"])
+def test_vector_output(tmp_path, ext):
+    fig = all_plots()["trig_warp"]()
+    path = plotting.save_figure(fig, str(tmp_path / f"plot.{ext}"))
+    head = open(path, "rb").read(5)
+    assert head == (b"%PDF-" if ext == "pdf" else b"<?xml")
+
+
+def test_path_functions_take_extension():
+    bands = make_bands()
+    assert plotting.band_structure_path(bands, ext="pdf").endswith(".pdf")

@@ -83,9 +83,9 @@ def test_without_sweep_uses_hamiltonian_field(tmp_path, monkeypatch):
     seen = []
     original = runner.STEPS["prob_edge"]
 
-    def record(sim, ham, c, root):
+    def record(sim, ham, c, root, ext):
         seen.append(ham.mag.copy())
-        return original(sim, ham, c, root)
+        return original(sim, ham, c, root, ext)
 
     monkeypatch.setitem(runner.STEPS, "prob_edge", record)
     runner.run(cfg, log=lambda _: None)
@@ -111,10 +111,10 @@ def test_each_calculation_gets_a_fresh_hamiltonian(tmp_path, monkeypatch):
     seen = {}
     original = runner.STEPS["prob_edge"]
 
-    def record(sim, ham, c, root):
+    def record(sim, ham, c, root, ext):
         seen["type"] = ham.disorder_type
         seen["onsite"] = ham.onsite_disorder_array.copy()
-        return original(sim, ham, c, root)
+        return original(sim, ham, c, root, ext)
 
     monkeypatch.setitem(runner.STEPS, "prob_edge", record)
     runner.run(cfg, log=lambda _: None)
@@ -147,3 +147,10 @@ def test_other_calculations_write_their_plot(tmp_path, table, expected):
 def test_trig_warp_writes_plot(tmp_path):
     runner.run(small_config(tmp_path, "[trig_warp]\npoints = 7"), log=lambda _: None)
     assert pngs(tmp_path) == ["n_4_no_bernal/trig_warp/trig_warp_Bx0.0.png"]
+
+
+def test_output_format_pdf(tmp_path):
+    cfg = small_config(tmp_path, "[band_structure]\nsamples = 5", ['output.format="pdf"'])
+    written = runner.run(cfg, log=lambda _: None)
+    assert written[0].suffix == ".pdf"
+    assert written[0].read_bytes()[:5] == b"%PDF-"

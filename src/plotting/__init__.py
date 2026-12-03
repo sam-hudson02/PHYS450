@@ -10,6 +10,7 @@ GUI backend or global pyplot state is involved.
 """
 
 from plotting.common import PLOTS_DIR, get_axes, save_figure
+from plotting.style import label_panels
 from plotting.band_structure import plot_band_structure, band_structure_path
 from plotting.energy_gap import plot_energy_gap, energy_gap_path
 from plotting.psi import plot_psi, psi_path
@@ -27,6 +28,7 @@ __all__ = [
     "PLOTS_DIR",
     "get_axes",
     "save_figure",
+    "label_panels",
     "plot_band_structure",
     "band_structure_path",
     "plot_energy_gap",
